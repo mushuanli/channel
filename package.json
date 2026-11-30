@@ -9,10 +9,12 @@
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "typecheck:nestos": "tsc -p tsconfig.nestos.json"
+    "typecheck:nestos": "tsc -p tsconfig.nestos.json",
+    "build": "node deploy/build.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
     "tsx": "^4.20.6",
     "typescript": "~5.9.3"
   },

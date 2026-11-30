@@ -88,3 +88,23 @@ node tools/temporary-process/node/cli.mjs run --scope channel-nestos-integration
 ```
 
 集成用例以隔离的 NestOS HTTP 宿主、临时 mTLS 证书和模拟模型验证电脑端与 Channel 共用 Session。扫码和 PIN 状态转换、轮询游标、去重、鉴权及通知在协议测试中验证。真实手机扫码和消息收发需要用户自己的微信账号。
+
+## 以系统服务部署
+
+在 NestOS 工作区构建单文件发布包。发布构建从提交读取有本地修改的 NestOS TypeScript 输入，并在 `dist/build.json` 记录 NestOS 和 Channel 提交。发布包运行时只依赖 Node.js 和配置。
+
+```bash
+npm --prefix channel ci
+npm --prefix channel run build -- --committed
+```
+
+将 `dist/wechat.mjs` 和 `dist/build.json` 安装到 `~/.local/share/nestos/channel/current/`（可用符号链接指向版本目录）。将 `deploy/nestos-channel@.service` 安装到 `~/.config/systemd/user/`。每个用户使用独立的 `~/.config/nestos/channel/<用户>.json`、状态目录、密钥和 NestOS 证书。
+
+```bash
+node ~/.local/share/nestos/channel/current/wechat.mjs check ~/.config/nestos/channel/admin.json
+node ~/.local/share/nestos/channel/current/wechat.mjs login ~/.config/nestos/channel/admin.json
+systemctl --user daemon-reload
+systemctl --user enable --now nestos-channel@admin.service
+```
+
+`check` 验证 mTLS 身份、项目和默认 Agent，并报告本地配对状态。服务启动前通过 `paired` 检查本地配对。先启用再扫码时，配对完成后用 `systemctl --user start nestos-channel@admin.service` 启动。运行日志由 systemd 收集。

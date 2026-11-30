@@ -1,0 +1,18 @@
+[Unit]
+Description=NestOS WeChat Channel (%i)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=%E/nestos/channel/%i.json
+
+[Service]
+Type=simple
+ExecCondition=/usr/bin/node %h/.local/share/nestos/channel/current/wechat.mjs paired %E/nestos/channel/%i.json
+ExecStart=/usr/bin/node %h/.local/share/nestos/channel/current/wechat.mjs run %E/nestos/channel/%i.json
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=45s
+
+[Install]
+WantedBy=default.target

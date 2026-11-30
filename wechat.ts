@@ -1,5 +1,7 @@
 import {Buffer} from 'node:buffer';
-import {createRequire} from 'node:module';
+import terminalQr from 'qrcode-terminal';
+import {existsSync} from 'node:fs';
+import {join} from 'node:path';
 import {createInterface} from 'node:readline/promises';
 import {config, type Config} from './config.ts';
 import {ChannelGateway} from './core/gateway.ts';
@@ -28,14 +30,19 @@ catch (error) {
 
 async function main([command, file, ...extra]: string[]) {
     if (command === '--help' || !command) {
-        console.log('用法：tsx channel/wechat.ts <login|run|notify|notification-status> /绝对路径/wechat.json');
+        console.log([
+            'wechat <login|run|check|paired> CONFIG',
+            'wechat notify CONFIG ID PROJECT < 正文文件',
+            'wechat notification-status CONFIG ID',
+        ].join('\n'));
         return;
     }
-    if (!file || !['login', 'run', 'notify', 'notification-status'].includes(command))
+    if (!file || !['login', 'run', 'check', 'paired', 'notify', 'notification-status'].includes(command))
         throw new ChannelError('CHANNEL_USAGE', '请参阅 --help 并提供配置文件。');
     const cfg = await config(file);
     if (command === 'notify' || command === 'notification-status') return notification(command, cfg, extra);
-    if (extra.length) throw new ChannelError('CHANNEL_USAGE', 'login 和 run 仅接受配置文件。');
+    if (extra.length) throw new ChannelError('CHANNEL_USAGE', '此命令仅接受配置文件。');
+    if (command === 'check' || command === 'paired') return check(cfg, command);
     const store = new ChannelStore(cfg.stateDir, cfg.key);
     try {
         const credential = store.get<Credentials>('wechat');
@@ -48,6 +55,36 @@ async function main([command, file, ...extra]: string[]) {
             if (command === 'login') await pair(cfg, store, host, credential);
             else await run(cfg, store, host, credential!);
         } finally {await host.close();}
+    } finally {store.close();}
+}
+
+async function check(cfg: Config, command: 'check' | 'paired') {
+    const paired = hasPairing(cfg);
+    if (command === 'paired') {
+        if (!paired) {
+            console.log('微信账号尚未配对。');
+            process.exitCode = 1;
+        }
+        return;
+    }
+    const started = Date.now();
+    const host = await connectNestOS(cfg.scope.target, cfg.scope.ownerId, cfg.identity, stop.signal);
+    try {
+        const agents = await host.app.agents(cfg.projectId);
+        if (!agents.some(agent => agent.id === cfg.agentId))
+            throw new ChannelError('CHANNEL_AGENT_UNAVAILABLE', '默认 Agent 未发布或未授权到默认项目。');
+        audit('check.nestos', 'channel', started);
+        console.log(JSON.stringify({nestos: 'ready', paired}));
+    } finally {await host.close();}
+}
+
+function hasPairing(cfg: Config) {
+    if (!existsSync(join(cfg.stateDir, 'channel.sqlite'))) return false;
+    const store = new ChannelStore(cfg.stateDir, cfg.key, 'reader');
+    try {
+        const credentials = store.get<Credentials>('wechat'), binding = store.binding;
+        return !!credentials && binding?.ownerId === cfg.scope.ownerId && store.get('target') === cfg.scope.target
+            && credentials.accountId === binding.address.accountId && credentials.senderId === binding.address.senderId;
     } finally {store.close();}
 }
 
@@ -94,10 +131,9 @@ async function pair(cfg: Config, store: ChannelStore, host: Awaited<ReturnType<t
     if (!agents.some(agent => agent.id === cfg.agentId)) throw new ChannelError('CHANNEL_AGENT_UNAVAILABLE', '默认 Agent 未发布或未授权到默认项目。');
     const input = createInterface({input: process.stdin, output: process.stdout, terminal: true});
     try {
-        const qr: {generate(url: string, options: {small: boolean}): void} = createRequire(import.meta.url)('qrcode-terminal');
         const credentials = await login(new WeChatClient(), {showQr: url => {
             console.log('请使用本人的个人微信扫码。');
-            qr.generate(url, {small: true});
+            terminalQr.generate(url, {small: true});
         }, askPin: signal => input.question('输入手机微信显示的 PIN：', {signal})}, cfg.verifyPin, stop.signal, existing);
         if (existing && (existing.accountId !== credentials.accountId || existing.senderId !== credentials.senderId))
             throw new ChannelError('CHANNEL_BINDING_CONFLICT', '扫码账号与原绑定不同，请使用独立状态目录。');

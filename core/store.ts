@@ -14,7 +14,7 @@ export class ChannelStore {
     private readonly db: DatabaseSync;
     private readonly lock?: DatabaseSync;
 
-    constructor(directory: string, private readonly key: Buffer, role: 'receiver' | 'producer' = 'receiver') {
+    constructor(directory: string, private readonly key: Buffer, role: 'receiver' | 'producer' | 'reader' = 'receiver') {
         if (key.length !== 32) throw new ChannelError('CHANNEL_KEY_INVALID', '需要 32 字节状态密钥。');
         mkdirSync(directory, {mode: 0o700, recursive: true});
         const info = lstatSync(directory);
@@ -23,7 +23,7 @@ export class ChannelStore {
         if (role === 'receiver') this.lock = new DatabaseSync(join(directory, 'owner.sqlite'), {timeout: 0});
         try {
             this.lock?.exec('BEGIN IMMEDIATE');
-            this.db = new DatabaseSync(join(directory, 'channel.sqlite'), {timeout: 3000});
+            this.db = new DatabaseSync(join(directory, 'channel.sqlite'), {timeout: 3000, readOnly: role === 'reader'});
             if (role === 'receiver') {
                 try {this.initialize();} catch (error) {this.db.close(); throw error;}
             }
