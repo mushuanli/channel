@@ -6,13 +6,14 @@ import {audit, ChannelError, userReason} from './diagnostics.ts';
 import type {ChannelStore, SavedTurn} from './store.ts';
 
 const MENU_COMMANDS = new Set(['/help', '/h', '/menu', '/start', '/?', '?', '？', '菜单', '帮助']);
+const SESSION_ALIASES = new Map([['/n', '/new'], ['/l', '/list'], ['/sessions', '/list'], ['/r', '/resume']]);
 const SESSION_PAGE_SIZE = 20;
 const UUID_IN_TITLE = /(?<![0-9a-f])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?![0-9a-f])/gi;
 const sessionDate = new Intl.DateTimeFormat('zh-CN', {month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
 export const COMMAND_MENU = [
-    ['/new', '新建并切换到会话'],
-    ['/list [页码] 或 /sessions [页码]', '查看当前项目的会话'],
-    ['/resume <序号或会话ID> [分支]', '切换会话，例如 /resume 1'],
+    ['/new 或 /n', '新建并切换到会话'],
+    ['/list [页码] 或 /l [页码] 或 /sessions [页码]', '查看当前项目的会话'],
+    ['/resume <序号或会话ID> [分支] 或 /r <序号或会话ID> [分支]', '切换会话，例如 /r 1'],
     ['/projects', '查看已授权项目'],
     ['/use <项目ID或名称>', '切换项目'],
     ['/agents', '查看当前项目可用的 Agent'],
@@ -102,9 +103,10 @@ export class ChannelGateway implements ChannelIngress {
 
     private dispatch(binding: Binding, input: string, id: string): Promise<CommandReply> {
         if (!input.startsWith('/')) return this.submit(binding, input, id);
-        const [verb, ...args] = input.split(/\s+/u);
+        const [command, ...args] = input.split(/\s+/u);
+        const verb = SESSION_ALIASES.get(command) ?? command;
         if (['/projects', '/use', '/agents', '/agent'].includes(verb)) return this.route(binding, verb, args);
-        if (['/list', '/sessions', '/resume', '/new'].includes(verb)) return this.session(binding, verb, args);
+        if (['/list', '/resume', '/new'].includes(verb)) return this.session(binding, verb, args);
         return this.task(binding, verb, args, id);
     }
 
@@ -137,7 +139,7 @@ export class ChannelGateway implements ChannelIngress {
 
     private async session(binding: Binding, verb: string, args: string[]): Promise<CommandReply> {
         this.assertProject(binding.projectId);
-        if (verb === '/list' || verb === '/sessions') return this.listSessions(binding, args);
+        if (verb === '/list') return this.listSessions(binding, args);
         if (verb === '/new') {
             const next = await this.app.create(binding.projectId, randomUUID());
             this.store.binding = {...binding, sessionId: next.id, branch: next.branch};
@@ -159,7 +161,7 @@ export class ChannelGateway implements ChannelIngress {
         if (!items.length) return page === 1 ? '当前项目还没有会话。发送 /new 创建一个。' : '此页没有会话。发送 /list 返回第一页。';
         const lines = items.map((item, index) => (index + 1) + '. ' + sessionName(item.id, item.name, item.createdAt)
             + (item.id === binding.sessionId ? '（当前）' : ''));
-        const text = ['会话列表 · 第 ' + page + ' 页', ...lines, '发送 /resume 序号（例如 /resume 1）切换，序号以最近一次列表为准。',
+        const text = ['会话列表 · 第 ' + page + ' 页', ...lines, '发送 /r 序号（例如 /r 1）或 /resume 序号切换，序号以最近一次列表为准。',
             ...(all.length > start + items.length ? ['下一页 /list ' + (page + 1)] : [])].join('\n');
         return {text, choices: {projectId: binding.projectId, ids: items.map(item => item.id)}};
     }

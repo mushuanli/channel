@@ -5,7 +5,7 @@ const zh = {
     controls: '允许在微信中审批和控制该项目的任务', connect: '连接微信', save: '保存设置',
     unlink: '解除绑定', reconnect: '重新配对', cancel: '取消扫码', confirmUnlink: '解除微信绑定？',
     menu: '在微信打开 Bot 聊天，发送 <strong>?</strong> 查看操作菜单。',
-    commands: '<code>/new</code> 新建会话 · <code>/list</code> 查看会话 · <code>/resume 1</code> 切换到列表第 1 个会话',
+    commands: '<code>/n</code> 新建会话 · <code>/l</code> 查看会话 · <code>/r 1</code> 切换到列表第 1 个会话',
     all: '完整命令', scan: '用自己的微信扫码。', qr: '微信配对二维码', pin: '微信显示的 PIN', submit: '提交 PIN',
     starting: '正在获取微信二维码…', waitingScan: '等待微信扫码', waitingPin: '等待输入 PIN',
     running: '微信通道已连接', stopped: '已绑定，通道未运行', unpaired: '微信尚未绑定', failed: '通道请求失败'
@@ -15,15 +15,15 @@ const en: typeof zh = {
     controls: 'Allow task approvals and controls for this project in WeChat', connect: 'Connect WeChat', save: 'Save settings',
     unlink: 'Disconnect', reconnect: 'Pair again', cancel: 'Cancel pairing', confirmUnlink: 'Disconnect WeChat?',
     menu: 'Open the bot chat in WeChat and send <strong>?</strong> for the command menu.',
-    commands: '<code>/new</code> New session · <code>/list</code> List sessions · <code>/resume 1</code> Switch to the first session',
+    commands: '<code>/n</code> New session · <code>/l</code> List sessions · <code>/r 1</code> Switch to the first session',
     all: 'All commands', scan: 'Scan with your personal WeChat account.', qr: 'WeChat pairing QR code', pin: 'PIN shown in WeChat', submit: 'Submit PIN',
     starting: 'Getting the WeChat QR code…', waitingScan: 'Waiting for you to scan', waitingPin: 'Waiting for PIN',
     running: 'WeChat connected', stopped: 'Paired, channel stopped', unpaired: 'WeChat is not paired', failed: 'Channel request failed'
 };
 const englishCommands = [
-    ['/new', 'Create and switch to a new session'],
-    ['/list [page] or /sessions [page]', 'List sessions in the current project'],
-    ['/resume <index or session ID> [branch]', 'Switch sessions, for example /resume 1'],
+    ['/new or /n', 'Create and switch to a new session'],
+    ['/list [page] or /l [page] or /sessions [page]', 'List sessions in the current project'],
+    ['/resume <index or session ID> [branch] or /r <index or session ID> [branch]', 'Switch sessions, for example /r 1'],
     ['/projects', 'List authorized projects'],
     ['/use <project ID or name>', 'Switch projects'],
     ['/agents', 'List available agents'],

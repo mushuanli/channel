@@ -66,6 +66,7 @@ pnpm exec tsx channel/wechat.ts run ~/.config/nestos/channel/wechat.json
 | `/projects`、`/use 项目ID` | 查看授权项目，切换项目时清除当前会话选择 |
 | `/agents`、`/agent AgentID` | 查看和选择项目可用的授权 Agent |
 | `/list [页码]`、`/resume 序号 [分支]`、`/new` | 浏览当前项目会话、切换最近一张列表中的会话、新建并切换到会话 |
+| `/l [页码]`、`/r 序号 [分支]`、`/n` | 分别等同于 `/list`、`/resume`、`/new` |
 | `/help`、`/h`、`?`、`/menu` | 查看完整命令 |
 | 普通文本 | 向选定 Agent 提交一轮，未绑定会话时先创建 |
 | `/tasks`、`/status ID`、`/approvals` | 查看当前会话任务、任务或消息回执状态、待审批项 |

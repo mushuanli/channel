@@ -65,16 +65,16 @@ test('shows the full menu for greetings and shortcuts and resumes the last deliv
         assert.equal(f.outbound.at(-1), menu);
     }
     assert.equal(f.submissions.length, 0);
-    await f.send('no-list', '/resume 1');
+    await f.send('no-list', '/r 1');
     assert.match(f.outbound.at(-1)!, /请先发送 \/list/);
-    await f.send('list', '/list');
+    await f.send('list', '/l 1');
     assert.match(f.outbound.at(-1)!, /1\. 第一条会话/);
     f.sessions.reverse();
     f.restart();
-    await f.send('resume', '/resume 1 alternate');
+    await f.send('resume', '/r 1 alternate');
     assert.equal(f.store.binding?.sessionId, 'existing-first');
     assert.equal(f.store.binding?.branch, 'alternate');
-    await f.send('new', '/new');
+    await f.send('new', '/n');
     assert.equal(f.store.binding?.sessionId, 'created');
     assert.match(f.outbound.at(-1)!, /已创建会话/);
     await f.send('stop', '/stop task');
