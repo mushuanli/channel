@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["wechat.ts", "test/**/*.integration.ts"]
+}
