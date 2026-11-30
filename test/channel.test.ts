@@ -4,7 +4,7 @@ import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test, type TestContext} from 'node:test';
-import type {ChannelApplication, TaskControl} from '../core/application.ts';
+import type {ChannelApplication, SessionListItem, TaskControl} from '../core/application.ts';
 import type {Address, Turn, TurnResult} from '../core/types.ts';
 import {ChannelGateway, COMMAND_MENU} from '../core/gateway.ts';
 import {ChannelStore} from '../core/store.ts';
@@ -25,7 +25,7 @@ function fixture(t: TestContext) {
     const submissions: Turn[] = [], operations: TaskControl[] = [];
     const approval = {action: 'approve', taskId: 'task', epoch: 2, interactionId: 'approval', revision: 42} as const;
     const stopTask = {action: 'stop', taskId: 'task', epoch: 2} as const;
-    const sessions = [{id: 'existing-first', name: '第一条会话'}, {id: 'existing-second', name: '第二条会话'}];
+    const sessions: SessionListItem[] = [{id: 'existing-first', name: '第一条会话'}, {id: 'existing-second', name: '第二条会话'}];
     let result: TurnResult | undefined;
     const app: ChannelApplication = {
         projects: async () => [{id: 'work', name: 'Work'}, {id: 'private', name: 'Private'}],
@@ -79,6 +79,22 @@ test('shows the full menu for greetings and shortcuts and resumes the last deliv
     assert.match(f.outbound.at(-1)!, /已创建会话/);
     await f.send('stop', '/stop task');
     assert.match(f.outbound.at(-1)!, /\/confirm/);
+});
+
+test('lists titles and unnamed sessions without exposing UUIDs or changing index resolution', async t => {
+    const f = fixture(t), uuid = '10afbc20-0604-4af4-8dd0-123456abcdef';
+    f.sessions.push({id: uuid, name: uuid, createdAt: Date.UTC(2026, 10, 30, 9, 25)},
+        {id: 'named-legacy', name: '周报 (' + uuid + ')'});
+    await f.send('list-by-name', '/list');
+    const list = f.outbound.at(-1)!;
+    assert.match(list, /1\. 第一条会话/);
+    assert.match(list, /3\. 未命名会话 ·/);
+    assert.match(list, /4\. 周报\n/);
+    assert.ok(!list.includes(uuid));
+    await f.send('indexed-resume', '/resume 3');
+    assert.match(f.outbound.at(-1)!, /已切换到会话 未命名会话/);
+    assert.ok(!f.outbound.at(-1)!.includes(uuid));
+    assert.equal(f.store.binding?.sessionId, uuid);
 });
 
 test('denies foreign senders and preserves the exact session, cursor and message identity across restart', async t => {

@@ -7,6 +7,8 @@ import type {ChannelStore, SavedTurn} from './store.ts';
 
 const MENU_COMMANDS = new Set(['/help', '/h', '/menu', '/start', '/?', '?', '？', '菜单', '帮助']);
 const SESSION_PAGE_SIZE = 20;
+const UUID_IN_TITLE = /(?<![0-9a-f])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?![0-9a-f])/gi;
+const sessionDate = new Intl.DateTimeFormat('zh-CN', {month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
 export const COMMAND_MENU = [
     ['/new', '新建并切换到会话'],
     ['/list [页码] 或 /sessions [页码]', '查看当前项目的会话'],
@@ -86,7 +88,7 @@ export class ChannelGateway implements ChannelIngress {
             const started = Date.now();
             try {
                 const current = await this.app.open(binding.projectId, binding.sessionId, binding.branch);
-                session = (current.title || current.id) + ' · ' + current.branch;
+                session = sessionName(current.id, current.title, current.createdAt) + ' · ' + current.branch;
             } catch (error) {audit('menu.session', randomUUID(), started, error);}
         }
         return actionMenu(this.scope.controls, session);
@@ -139,12 +141,12 @@ export class ChannelGateway implements ChannelIngress {
         if (verb === '/new') {
             const next = await this.app.create(binding.projectId, randomUUID());
             this.store.binding = {...binding, sessionId: next.id, branch: next.branch};
-            return '已创建会话 ' + (next.title || next.id) + ' · ' + next.branch + this.sessionLinkLine(next.id);
+            return '已创建会话 ' + sessionName(next.id, next.title, next.createdAt) + ' · ' + next.branch + this.sessionLinkLine(next.id);
         }
         if (!args[0] || args.length > 2) throw new ChannelError('CHANNEL_SESSION_REQUIRED', '使用 /list 查看会话，再发 /resume 序号 [分支]。');
         const next = await this.app.open(binding.projectId, this.sessionId(binding.projectId, args[0]), args[1]);
         this.store.binding = {...binding, sessionId: next.id, branch: next.branch};
-        return '已切换到会话 ' + (next.title || next.id) + ' · ' + next.branch + this.sessionLinkLine(next.id);
+        return '已切换到会话 ' + sessionName(next.id, next.title, next.createdAt) + ' · ' + next.branch + this.sessionLinkLine(next.id);
     }
 
     private async listSessions(binding: Binding, args: string[]) {
@@ -155,7 +157,8 @@ export class ChannelGateway implements ChannelIngress {
         const items = all.slice(start, start + SESSION_PAGE_SIZE);
         this.store.put('sessionChoices', null);
         if (!items.length) return page === 1 ? '当前项目还没有会话。发送 /new 创建一个。' : '此页没有会话。发送 /list 返回第一页。';
-        const lines = items.map((item, index) => (index + 1) + '. ' + shortTitle(item.name) + (item.id === binding.sessionId ? '（当前）' : ''));
+        const lines = items.map((item, index) => (index + 1) + '. ' + sessionName(item.id, item.name, item.createdAt)
+            + (item.id === binding.sessionId ? '（当前）' : ''));
         const text = ['会话列表 · 第 ' + page + ' 页', ...lines, '发送 /resume 序号（例如 /resume 1）切换，序号以最近一次列表为准。',
             ...(all.length > start + items.length ? ['下一页 /list ' + (page + 1)] : [])].join('\n');
         return {text, choices: {projectId: binding.projectId, ids: items.map(item => item.id)}};
@@ -309,6 +312,14 @@ function actionMenu(controls: boolean, session?: string) {
 
 function shortTitle(value: string) {
     return [...value.replace(/\s+/g, ' ').trim()].slice(0, 42).join('');
+}
+
+function sessionName(id: string, value?: string, createdAt?: number) {
+    const title = typeof value === 'string' ? value.trim() : '';
+    const display = title.toLowerCase() === id.toLowerCase() ? '' : title.replace(UUID_IN_TITLE, '')
+        .replace(/\(\s*\)|（\s*）|\[\s*\]/g, '').replace(/^[\s·:_：-]+|[\s·:_：-]+$/g, '');
+    if (display) return shortTitle(display);
+    return createdAt && Number.isFinite(new Date(createdAt).getTime()) ? '未命名会话 · ' + sessionDate.format(createdAt) : '未命名会话';
 }
 
 function matches(binding: Binding, msg: InboundMessage) {

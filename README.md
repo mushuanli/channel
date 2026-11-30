@@ -71,7 +71,7 @@ pnpm exec tsx channel/wechat.ts run ~/.config/nestos/channel/wechat.json
 | `/tasks`、`/status ID`、`/approvals` | 查看当前会话任务、任务或消息回执状态、待审批项 |
 | `/stop 任务ID`、`/continue 任务ID`、`/approve 任务ID`、`/reject 任务ID` | `controls: true` 后可请求控制。按提示在两分钟内发送 `/confirm 确认码` |
 
-`/continue` 恢复 Kernel 已确认暂停的任务，批准或拒绝处理对应的待决审批。确认码绑定 Session、分支及任务控制版本。当同一任务有多条待决审批时，通过返回的会话链接在电脑端逐条处理。`/list`（别名 `/sessions`）读取当前项目会话摘要，每页显示 20 条。序号取自最近一次成功送达的列表，切换项目后需要重新列出。`/resume` 也接受完整会话 ID。 `/tasks` 使用 NestOS 的任务分页并读取首批 25 条。
+`/continue` 恢复 Kernel 已确认暂停的任务，批准或拒绝处理对应的待决审批。确认码绑定 Session、分支及任务控制版本。当同一任务有多条待决审批时，通过返回的会话链接在电脑端逐条处理。`/list`（别名 `/sessions`）读取当前项目会话摘要，每页显示 20 条会话名称。旧记录只有内部编号时显示「未命名会话」，有创建时间的记录同时显示时间。序号取自最近一次成功送达的列表，切换项目后需要重新列出。`/resume` 也接受完整会话 ID。 `/tasks` 使用 NestOS 的任务分页并读取首批 25 条。
 
 ## 通知与恢复
 

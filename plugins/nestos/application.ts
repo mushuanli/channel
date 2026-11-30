@@ -41,7 +41,8 @@ export class NestOSApplication implements ChannelApplication {
         if (!catalog.some(project => project.project.id === projectId)) throw new ChannelError('CHANNEL_PROJECT_MISSING', '项目已不存在。');
         const roots = [...catalog].sort((a, b) => b.path.length - a.path.length);
         const selected = summaries.filter(item => roots.find(root => inFolder(item.folder, root.path))?.project.id === projectId);
-        return selected.sort((a, b) => b.updatedAt - a.updatedAt).map(item => ({id: item.id, name: item.title}));
+        return selected.sort((a, b) => b.updatedAt - a.updatedAt)
+            .map(item => ({id: item.id, name: item.title, createdAt: item.createdAt}));
     }
 
     async open(projectId: string, sessionId: string, branch?: string) {
@@ -51,7 +52,7 @@ export class NestOSApplication implements ChannelApplication {
         if (owner?.project.id !== projectId) throw new ChannelError('CHANNEL_SESSION_SCOPE', '该会话不属于当前项目。');
         const selected = branch ?? manifest.currentBranch;
         if (!Object.hasOwn(manifest.branches, selected)) throw new ChannelError('CHANNEL_BRANCH_INVALID', '会话分支不存在，请重新使用 /resume。');
-        return {id: manifest.id, branch: selected, title: manifest.title};
+        return {id: manifest.id, branch: selected, title: manifest.title, createdAt: manifest.createdAt};
     }
 
     async create(projectId: string, sessionId: string) {
