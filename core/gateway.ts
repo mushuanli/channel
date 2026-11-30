@@ -5,7 +5,28 @@ import type {ChannelApplication, NamedResource, TaskControl, TaskView} from './a
 import {audit, ChannelError, userReason} from './diagnostics.ts';
 import type {ChannelStore, SavedTurn} from './store.ts';
 
-const HELP = '/projects 项目列表 · /use 项目ID\n/agents Agent 列表 · /agent AgentID\n/sessions 会话列表 · /resume 会话ID [分支] · /new 新会话\n/tasks 本会话任务 · /approvals 待审批 · /status 任务或消息回执ID\n/stop 任务ID · /continue 任务ID · /approve 任务ID · /reject 任务ID\n/confirm 确认码 · /help';
+const MENU_COMMANDS = new Set(['/help', '/h', '/menu', '/start', '/?', '?', '？', '菜单', '帮助']);
+const SESSION_PAGE_SIZE = 20;
+export const COMMAND_MENU = [
+    ['/new', '新建并切换到会话'],
+    ['/list [页码] 或 /sessions [页码]', '查看当前项目的会话'],
+    ['/resume <序号或会话ID> [分支]', '切换会话，例如 /resume 1'],
+    ['/projects', '查看已授权项目'],
+    ['/use <项目ID或名称>', '切换项目'],
+    ['/agents', '查看当前项目可用的 Agent'],
+    ['/agent <Agent ID或名称>', '切换 Agent'],
+    ['/tasks', '查看当前会话任务'],
+    ['/status <任务ID或回执ID>', '查看任务进度或消息结果'],
+    ['/approvals', '查看当前会话待审批项'],
+    ['/approve <任务ID>', '发起批准'],
+    ['/reject <任务ID>', '发起拒绝'],
+    ['/stop <任务ID>', '发起取消任务'],
+    ['/continue <任务ID>', '发起恢复已暂停的任务'],
+    ['/confirm <确认码>', '确认任务操作'],
+    ['/help /h /menu /start /? ? ？ 菜单 帮助', '查看完整命令'],
+] as const;
+interface SessionChoices {projectId: string; ids: string[]}
+type CommandReply = string | {text: string; choices: SessionChoices};
 const FINAL = '回执';
 interface Challenge {sessionId: string; projectId: string; branch?: string; expires: number; control: TaskControl}
 
@@ -35,16 +56,40 @@ export class ChannelGateway implements ChannelIngress {
             audit('inbound.record', id, started, error);
             throw error;
         }
-        let reply: string;
+        const text = message.text?.trim() ?? '', first = !this.store.get<boolean>('menuSeen');
+        const menu = MENU_COMMANDS.has(text) || first && /^(?:你好|您好|hi|hello)[！!。]?$/iu.test(text);
+        const showWelcome = first && !menu && !text.startsWith('/');
+        const reply = await this.reply(binding, text, id, menu, started, signal);
+        const base = typeof reply === 'string' ? reply : reply.text;
+        const content = showWelcome ? base + '\n\n' + actionMenu(this.scope.controls) : base;
+        if (await this.send(binding, context, content, stableId(id, 'ack'), signal)) {
+            if (menu || showWelcome) this.store.put('menuSeen', true);
+            if (typeof reply !== 'string') this.store.put('sessionChoices', reply.choices);
+        }
+    }
+
+    private async reply(binding: Binding, text: string, id: string, menu: boolean, started: number, signal: AbortSignal) {
         try {
             signal.throwIfAborted();
-            reply = message.text?.trim() ? await this.dispatch(binding, message.text.trim(), id) : '请发送文本消息。';
+            const reply = menu ? await this.menu(binding) : text ? await this.dispatch(binding, text, id) : '请发送文本消息。';
             audit('dispatch', id, started);
+            return reply;
         } catch (error) {
             audit('dispatch', id, started, error);
-            reply = userReason(error, '操作结果未确认，请先查询状态');
+            return userReason(error, '操作结果未确认，请先查询状态');
         }
-        await this.send(binding, context, reply, stableId(id, 'ack'), signal);
+    }
+
+    private async menu(binding: Binding) {
+        let session: string | undefined;
+        if (binding.sessionId && this.scope.projects.includes(binding.projectId)) {
+            const started = Date.now();
+            try {
+                const current = await this.app.open(binding.projectId, binding.sessionId, binding.branch);
+                session = (current.title || current.id) + ' · ' + current.branch;
+            } catch (error) {audit('menu.session', randomUUID(), started, error);}
+        }
+        return actionMenu(this.scope.controls, session);
     }
 
     private async send(binding: Binding, context: string, text: string, id: string, signal: AbortSignal): Promise<boolean> {
@@ -53,11 +98,11 @@ export class ChannelGateway implements ChannelIngress {
         catch (error) {if (!signal.aborted) audit('deliver', id, started, error); return false;}
     }
 
-    private dispatch(binding: Binding, input: string, id: string): Promise<string> {
+    private dispatch(binding: Binding, input: string, id: string): Promise<CommandReply> {
         if (!input.startsWith('/')) return this.submit(binding, input, id);
         const [verb, ...args] = input.split(/\s+/u);
-        if (['/help', '/projects', '/use', '/agents', '/agent'].includes(verb)) return this.route(binding, verb, args);
-        if (['/sessions', '/resume', '/new'].includes(verb)) return this.session(binding, verb, args);
+        if (['/projects', '/use', '/agents', '/agent'].includes(verb)) return this.route(binding, verb, args);
+        if (['/list', '/sessions', '/resume', '/new'].includes(verb)) return this.session(binding, verb, args);
         return this.task(binding, verb, args, id);
     }
 
@@ -66,12 +111,14 @@ export class ChannelGateway implements ChannelIngress {
     }
 
     private async route(binding: Binding, verb: string, args: string[]): Promise<string> {
-        if (verb === '/help') return HELP;
         if (verb === '/projects' || verb === '/use') {
             const projects = (await this.app.projects()).filter(project => this.scope.projects.includes(project.id));
             if (verb === '/projects') return formatList(projects);
             const project = select(projects, args.join(' '), '项目');
-            if (project.id !== binding.projectId) this.store.binding = {...binding, projectId: project.id, sessionId: undefined, branch: undefined};
+            if (project.id !== binding.projectId) {
+                this.store.put('sessionChoices', null);
+                this.store.binding = {...binding, projectId: project.id, sessionId: undefined, branch: undefined};
+            }
             return '当前项目：' + project.name;
         }
         this.assertProject(binding.projectId);
@@ -86,18 +133,40 @@ export class ChannelGateway implements ChannelIngress {
         return (await this.app.agents(projectId)).filter(agent => this.scope.agents.includes(agent.id));
     }
 
-    private async session(binding: Binding, verb: string, args: string[]): Promise<string> {
+    private async session(binding: Binding, verb: string, args: string[]): Promise<CommandReply> {
         this.assertProject(binding.projectId);
-        if (verb === '/sessions') return formatList(await this.app.sessions(binding.projectId));
+        if (verb === '/list' || verb === '/sessions') return this.listSessions(binding, args);
         if (verb === '/new') {
             const next = await this.app.create(binding.projectId, randomUUID());
             this.store.binding = {...binding, sessionId: next.id, branch: next.branch};
-            return '已创建会话 ' + next.id + ' · ' + next.branch + this.sessionLinkLine(next.id);
+            return '已创建会话 ' + (next.title || next.id) + ' · ' + next.branch + this.sessionLinkLine(next.id);
         }
-        if (!args[0] || args.length > 2) throw new ChannelError('CHANNEL_SESSION_REQUIRED', '使用 /resume 会话ID [分支]。');
-        const next = await this.app.open(binding.projectId, args[0], args[1]);
+        if (!args[0] || args.length > 2) throw new ChannelError('CHANNEL_SESSION_REQUIRED', '使用 /list 查看会话，再发 /resume 序号 [分支]。');
+        const next = await this.app.open(binding.projectId, this.sessionId(binding.projectId, args[0]), args[1]);
         this.store.binding = {...binding, sessionId: next.id, branch: next.branch};
-        return '已切换到会话 ' + next.id + ' · ' + next.branch + this.sessionLinkLine(next.id);
+        return '已切换到会话 ' + (next.title || next.id) + ' · ' + next.branch + this.sessionLinkLine(next.id);
+    }
+
+    private async listSessions(binding: Binding, args: string[]) {
+        const page = args.length ? Number(args[0]) : 1;
+        if (args.length > 1 || !Number.isSafeInteger(page) || page < 1 || page > 100_000)
+            throw new ChannelError('CHANNEL_SESSION_PAGE_INVALID', '使用 /list 或 /list 页码。');
+        const all = await this.app.sessions(binding.projectId), start = (page - 1) * SESSION_PAGE_SIZE;
+        const items = all.slice(start, start + SESSION_PAGE_SIZE);
+        this.store.put('sessionChoices', null);
+        if (!items.length) return page === 1 ? '当前项目还没有会话。发送 /new 创建一个。' : '此页没有会话。发送 /list 返回第一页。';
+        const lines = items.map((item, index) => (index + 1) + '. ' + shortTitle(item.name) + (item.id === binding.sessionId ? '（当前）' : ''));
+        const text = ['会话列表 · 第 ' + page + ' 页', ...lines, '发送 /resume 序号（例如 /resume 1）切换，序号以最近一次列表为准。',
+            ...(all.length > start + items.length ? ['下一页 /list ' + (page + 1)] : [])].join('\n');
+        return {text, choices: {projectId: binding.projectId, ids: items.map(item => item.id)}};
+    }
+
+    private sessionId(projectId: string, selector: string) {
+        if (!/^\d+$/.test(selector)) return selector;
+        const choices = this.store.get<SessionChoices>('sessionChoices');
+        const selected = choices?.projectId === projectId && choices.ids[Number(selector) - 1];
+        if (!selected) throw new ChannelError('CHANNEL_SESSION_INDEX_INVALID', '请先发送 /list，然后用列表里的序号切换会话。');
+        return selected;
     }
 
     private async submit(binding: Binding, text: string, id: string): Promise<string> {
@@ -127,9 +196,9 @@ export class ChannelGateway implements ChannelIngress {
             const saved = this.store.turn(args[0]);
             if (saved?.projectId === binding.projectId && this.scope.agents.includes(saved.agentId)) return this.turnStatus(saved);
         }
-        const commands = ['/tasks', '/approvals', '/status', '/continue', '/approve', '/reject', '/confirm'];
-        if (!commands.includes(verb)) return '未知命令，请发送 /help。';
-        if (!binding.sessionId) throw new ChannelError('CHANNEL_SESSION_REQUIRED', '请用 /resume 选择会话，或用 /new 创建会话。');
+        const commands = ['/tasks', '/approvals', '/status', '/stop', '/continue', '/approve', '/reject', '/confirm'];
+        if (!commands.includes(verb)) return '未知命令，请发送 /help、/h 或 ? 查看操作菜单。';
+        if (!binding.sessionId) throw new ChannelError('CHANNEL_SESSION_REQUIRED', '请先用 /list 查看会话，再用 /resume 序号切换，或用 /new 创建会话。');
         const {id: sessionId} = await this.app.open(binding.projectId, binding.sessionId, binding.branch);
         if (verb === '/tasks') return formatList(await this.app.tasks(sessionId));
         if (verb === '/approvals') return formatList(await this.app.approvals(sessionId));
@@ -229,6 +298,17 @@ export class ChannelGateway implements ChannelIngress {
         const reply = [status, FINAL + ' ' + turn.id, this.app.sessionLink?.(turn.sessionId), result.terminal ? result.text : undefined].filter(Boolean).join('\n');
         await this.send(binding, context, reply, stableId(turn.id, result.status), signal);
     }
+}
+
+function actionMenu(controls: boolean, session?: string) {
+    return ['NestOS 操作菜单', session ? '当前会话：' + shortTitle(session) : '当前尚无可用会话，发送消息或 /new 即可开始。',
+        '', ...COMMAND_MENU.map(([command, summary]) => command + '  ' + summary), '',
+        controls ? '任务操作需要确认。' : '审批、停止和恢复可在 NestOS 网页设置中开启。',
+        '直接发送文字即可与 Agent 对话。'].join('\n');
+}
+
+function shortTitle(value: string) {
+    return [...value.replace(/\s+/g, ' ').trim()].slice(0, 42).join('');
 }
 
 function matches(binding: Binding, msg: InboundMessage) {

@@ -82,12 +82,16 @@ export class ChannelStore {
     }
 
     updatePreferences(binding: Binding, preferences: unknown) {
-        this.transaction(() => {this.binding = binding; this.put('preferences', preferences);});
+        this.transaction(() => {
+            if (this.binding?.projectId !== binding.projectId) this.put('sessionChoices', null);
+            this.binding = binding;
+            this.put('preferences', preferences);
+        });
     }
 
     unlink() {
         this.transaction(() => {
-            this.db.prepare("DELETE FROM kv WHERE key IN ('wechat','target','binding','context','confirmation','cursor','preferences')").run();
+            this.db.prepare("DELETE FROM kv WHERE key IN ('wechat','target','binding','context','confirmation','cursor','preferences','menuSeen','sessionChoices')").run();
             this.db.prepare("UPDATE turns SET state = 'completed' WHERE state != 'completed'").run();
             this.db.prepare("UPDATE notifications SET state = 'rejected' WHERE state = 'queued'").run();
         });

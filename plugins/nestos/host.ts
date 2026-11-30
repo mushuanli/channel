@@ -23,7 +23,7 @@ async function route(user: HostedChannelUser, owner: string, verifyPin: boolean,
     const id = randomUUID(), started = Date.now(), url = new URL(request.url ?? '/', 'https://localhost');
     let stage = 'read';
     try {
-        if (request.method === 'GET' && url.pathname === '/api/channel') return render(response, owner);
+        if (request.method === 'GET' && url.pathname === '/api/channel') return render(response, owner, url.searchParams.get('lang') === 'en');
         if (request.method === 'GET' && url.pathname === '/api/channel/status')
             return json(response, 200, await user.view(url.searchParams.get('catalog') === '1', url.searchParams.get('project') ?? undefined));
         if (request.method !== 'POST' || url.pathname !== '/api/channel') return json(response, 405, {error: {message: '方法不可用。'}});
@@ -74,12 +74,12 @@ async function readInput(request: IncomingMessage): Promise<Record<string, unkno
     throw new ChannelError('CHANNEL_INPUT_INVALID', '无法读取设置操作。');
 }
 
-function render(response: ServerResponse, ownerId: string) {
+function render(response: ServerResponse, ownerId: string, english: boolean) {
     const nonce = randomUUID();
     response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
         'Content-Security-Policy': `default-src 'none'; frame-ancestors 'self'; connect-src 'self'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'`,
         'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff'});
-    response.end(settingsPage(nonce, ownerId));
+    response.end(settingsPage(nonce, ownerId, english));
 }
 function json(response: ServerResponse, status: number, value: unknown) {
     response.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'});

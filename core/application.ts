@@ -1,7 +1,7 @@
 import type {Turn, TurnResult} from './types.ts';
 
 export interface NamedResource {id: string; name: string}
-export interface SessionRef {id: string; branch: string}
+export interface SessionRef {id: string; branch: string; title?: string}
 export interface TaskControl {
     action: 'stop' | 'continue' | 'approve' | 'reject';
     taskId: string;

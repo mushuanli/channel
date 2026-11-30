@@ -59,18 +59,19 @@ pnpm exec tsx channel/wechat.ts login ~/.config/nestos/channel/wechat.json
 pnpm exec tsx channel/wechat.ts run ~/.config/nestos/channel/wechat.json
 ```
 
-在微信向已绑定的 Bot 发送 `/help`。微信提示 PIN 时在扫码终端输入。开启 `verifyPin` 会主动请求 PIN，服务器也可自行要求 PIN。登录失效时先停止 `run`，再用同一配置重新扫码。配置修改在进程重启后生效。
+在微信向已绑定的 Bot 发送 `?` 查看完整命令。第一次发送简短问候也会打开菜单。微信提示 PIN 时在扫码终端输入。开启 `verifyPin` 会主动请求 PIN，服务器也可自行要求 PIN。登录失效时先停止 `run`，再用同一配置重新扫码。配置修改在进程重启后生效。
 
 | 命令 | 操作 |
 | --- | --- |
 | `/projects`、`/use 项目ID` | 查看授权项目，切换项目时清除当前会话选择 |
 | `/agents`、`/agent AgentID` | 查看和选择项目可用的授权 Agent |
-| `/sessions`、`/resume 会话ID [分支]`、`/new` | 浏览当前项目会话、绑定已有会话、创建新会话 |
+| `/list [页码]`、`/resume 序号 [分支]`、`/new` | 浏览当前项目会话、切换最近一张列表中的会话、新建并切换到会话 |
+| `/help`、`/h`、`?`、`/menu` | 查看完整命令 |
 | 普通文本 | 向选定 Agent 提交一轮，未绑定会话时先创建 |
 | `/tasks`、`/status ID`、`/approvals` | 查看当前会话任务、任务或消息回执状态、待审批项 |
 | `/stop 任务ID`、`/continue 任务ID`、`/approve 任务ID`、`/reject 任务ID` | `controls: true` 后可请求控制。按提示在两分钟内发送 `/confirm 确认码` |
 
-`/continue` 恢复 Kernel 已确认暂停的任务，批准或拒绝处理对应的待决审批。确认码绑定 Session、分支及任务控制版本。当同一任务有多条待决审批时，通过返回的会话链接在电脑端逐条处理。`/sessions` 读取 NestOS 会话摘要和项目目录，显示最近 25 条。 `/tasks` 使用 NestOS 的任务分页并读取首批 25 条。
+`/continue` 恢复 Kernel 已确认暂停的任务，批准或拒绝处理对应的待决审批。确认码绑定 Session、分支及任务控制版本。当同一任务有多条待决审批时，通过返回的会话链接在电脑端逐条处理。`/list`（别名 `/sessions`）读取当前项目会话摘要，每页显示 20 条。序号取自最近一次成功送达的列表，切换项目后需要重新列出。`/resume` 也接受完整会话 ID。 `/tasks` 使用 NestOS 的任务分页并读取首批 25 条。
 
 ## 通知与恢复
 

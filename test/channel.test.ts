@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {test, type TestContext} from 'node:test';
 import type {ChannelApplication, TaskControl} from '../core/application.ts';
 import type {Address, Turn, TurnResult} from '../core/types.ts';
-import {ChannelGateway} from '../core/gateway.ts';
+import {ChannelGateway, COMMAND_MENU} from '../core/gateway.ts';
 import {ChannelStore} from '../core/store.ts';
 import {WeChatAdapter} from '../plugins/wechat/adapter.ts';
 import {WeChatClient, WECHAT_BASE} from '../plugins/wechat/client.ts';
@@ -24,14 +24,18 @@ function fixture(t: TestContext) {
     t.after(() => store.close());
     const submissions: Turn[] = [], operations: TaskControl[] = [];
     const approval = {action: 'approve', taskId: 'task', epoch: 2, interactionId: 'approval', revision: 42} as const;
+    const stopTask = {action: 'stop', taskId: 'task', epoch: 2} as const;
+    const sessions = [{id: 'existing-first', name: '第一条会话'}, {id: 'existing-second', name: '第二条会话'}];
     let result: TurnResult | undefined;
     const app: ChannelApplication = {
         projects: async () => [{id: 'work', name: 'Work'}, {id: 'private', name: 'Private'}],
-        agents: async () => [], sessions: async () => [], open: async (_project, id, branch = 'main') => ({id, branch}),
+        agents: async () => [], sessions: async () => sessions, open: async (_project, id, branch = 'main') =>
+            ({id, branch, title: sessions.find(item => item.id === id)?.name}),
         create: async () => ({id: 'created', branch: 'main'}),
         submit: async turn => {submissions.push(turn); return true;},
         result: async () => result, tasks: async () => [], approvals: async () => [],
-        task: async () => ({id: 'task', name: 'Task', status: 'waiting', controls: [{label: 'Approve', control: approval}]}),
+        task: async () => ({id: 'task', name: 'Task', status: 'waiting', controls: [
+            {label: 'Approve', control: approval}, {label: 'Stop', control: stopTask}]}),
         control: async (_session, control) => {operations.push(control);}
     };
     const outbound: string[] = [];
@@ -42,13 +46,40 @@ function fixture(t: TestContext) {
     }), credentials, {receive: async () => {}, cursor: () => '', checkpoint: () => {}});
     store.pair(credentials, scope.target, {ownerId: scope.ownerId, address, projectId: 'work', agentId: 'assistant'});
     let gateway = new ChannelGateway(store, app, scope, () => adapter);
-    return {directory, key, get store() {return store;}, outbound, submissions, operations, address,
+    return {directory, key, get store() {return store;}, outbound, submissions, operations, address, sessions,
         result: (value: TurnResult) => {result = value;},
         restart: () => {store.close(); store = new ChannelStore(directory, key); gateway = new ChannelGateway(store, app, scope, () => adapter);},
         watch: (stop: AbortSignal) => gateway.watch(stop),
         send: (id: string, text: string, changes: Partial<Address> = {}) =>
             gateway.receive({...address, id, text, replyContext: 'sensitive-context-marker', ...changes}, signal)};
 }
+
+test('shows the full menu for greetings and shortcuts and resumes the last delivered list by index', async t => {
+    const f = fixture(t);
+    await f.send('intro', '你好');
+    const menu = f.outbound.at(-1)!;
+    assert.match(menu, /NestOS 操作菜单/);
+    for (const [command] of COMMAND_MENU) assert.ok(menu.includes(command), command);
+    for (const [index, shortcut] of ['/help', '/h', '?', '？'].entries()) {
+        await f.send('help-' + index, shortcut);
+        assert.equal(f.outbound.at(-1), menu);
+    }
+    assert.equal(f.submissions.length, 0);
+    await f.send('no-list', '/resume 1');
+    assert.match(f.outbound.at(-1)!, /请先发送 \/list/);
+    await f.send('list', '/list');
+    assert.match(f.outbound.at(-1)!, /1\. 第一条会话/);
+    f.sessions.reverse();
+    f.restart();
+    await f.send('resume', '/resume 1 alternate');
+    assert.equal(f.store.binding?.sessionId, 'existing-first');
+    assert.equal(f.store.binding?.branch, 'alternate');
+    await f.send('new', '/new');
+    assert.equal(f.store.binding?.sessionId, 'created');
+    assert.match(f.outbound.at(-1)!, /已创建会话/);
+    await f.send('stop', '/stop task');
+    assert.match(f.outbound.at(-1)!, /\/confirm/);
+});
 
 test('denies foreign senders and preserves the exact session, cursor and message identity across restart', async t => {
     const f = fixture(t);
@@ -107,7 +138,7 @@ test('delivers a durable terminal result and a separately enqueued report when a
     first.abort();
     await withoutContext;
     assert.equal(f.outbound.length, 0);
-    await f.send('submit', 'hi');
+    await f.send('submit', '请开始任务');
     f.result({status: 'completed', terminal: true, text: 'Final result'});
     f.restart();
     const stop = new AbortController();

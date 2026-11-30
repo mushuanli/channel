@@ -51,14 +51,15 @@ export class NestOSApplication implements ChannelApplication {
         if (owner?.project.id !== projectId) throw new ChannelError('CHANNEL_SESSION_SCOPE', '该会话不属于当前项目。');
         const selected = branch ?? manifest.currentBranch;
         if (!Object.hasOwn(manifest.branches, selected)) throw new ChannelError('CHANNEL_BRANCH_INVALID', '会话分支不存在，请重新使用 /resume。');
-        return {id: manifest.id, branch: selected};
+        return {id: manifest.id, branch: selected, title: manifest.title};
     }
 
     async create(projectId: string, sessionId: string) {
         const {services, backend} = this.client;
         const project = await services.projects.get(projectId);
-        const id = await backend.createSessionDraft({sessionId, title: 'Channel 会话', inputText: '', source: {projectFolder: project.path}});
-        return {id, branch: 'main'};
+        const title = 'Channel 会话';
+        const id = await backend.createSessionDraft({sessionId, title, inputText: '', source: {projectFolder: project.path}});
+        return {id, branch: 'main', title};
     }
 
     async submit(turn: Turn, text: string) {

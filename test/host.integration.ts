@@ -112,7 +112,12 @@ async function inspectPage(connection: Connection, port: number) {
     assert.ok(script);
     new Script(script);
     assert.match(source, /连接微信/);
+    assert.match(source, /完整命令/);
+    assert.match(source, /\/resume/);
     assert.match(page.headers.get('content-security-policy') ?? '', /frame-ancestors 'self'/);
+    const english = await (await connection.fetcher(url(port, '?lang=en'))).text();
+    assert.match(english, /<html lang="en">/);
+    assert.match(english, /Connect WeChat/);
 }
 async function pair(connection: Connection, port: number, user: string, status: Status) {
     assert.ok(status.selected && status.agents?.length);
