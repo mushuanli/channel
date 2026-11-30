@@ -16,7 +16,15 @@ flowchart LR
 
 微信插件依据腾讯公开的本人绑定、PIN、iLink 长轮询及文本协议，协议能力以腾讯当前服务行为为准。当前支持本人私聊、文本和带有效上下文的通知。企业微信、普通群聊、附件、代他人实名绑定和 Harness 原生会话控制界面尚未接入。微信可调用 NestOS 已发布并已授权的直接 Agent，包括由 NestOS 管理的 Harness Agent。任务控制只覆盖 NestOS Kernel 已公开的能力。配置表单型 Flow 和 Harness 专属交互仍使用电脑端。 [腾讯 iLink 协议](https://github.com/Tencent/openclaw-weixin/blob/ffc7ae1686e84da944579af37f4fbef522183688/docs/protocol_zh_CN.md) · [腾讯绑定变更说明](https://github.com/Tencent/openclaw-weixin/blob/ffc7ae1686e84da944579af37f4fbef522183688/docs/release-notes-bot-realname-auth_zh_CN.md)
 
-## 运行
+## 在 httpd 中使用
+
+宿主管理员在 `nestos.json` 的 `http` 中启用 `"channel": {"wechat": true}`，同时配置 `usersDir`。可选 `verifyPin: true` 会主动请求 PIN。把构建后的 `dist/host.mjs` 与 `dist/build.json` 安装到 `<rootDir>/bin/channel/current/`，再启动兼容的 httpd。
+
+用户登录 NestOS 后，打开 **设置 → 消息通道**，选择项目和 Agent，点 **连接微信**，使用自己的微信扫描网页二维码，并在提示时输入手机微信上的 PIN。用户可以调整绑定的项目和 Agent、启用任务控制、重新配对或解除绑定。配对成功后由 httpd 接管收发，重启后恢复已绑定用户。
+
+每个用户的数据保存在 `<usersDir>/<userId>/.nestos/private/channel/`。其中 `state.key` 用于加密 `state/channel.sqlite` 中的微信凭据、项目和 Agent 设置、绑定、游标和消息上下文。此目录属于用户的物理数据包。迁移时先停止 httpd，随用户目录一起迁移，并保留文件权限。Web 文件管理器不读取这个私有目录。Channel 直接调用当前认证用户的应用运行时，无需额外客户端证书。
+
+## 独立命令行模式
 
 在已经安装 NestOS 源码依赖的 Linux 检出根目录执行。Node.js 需要 24 或以上。现有 httpd 须允许配置的客户端证书。
 
@@ -89,7 +97,7 @@ node tools/temporary-process/node/cli.mjs run --scope channel-nestos-integration
 
 集成用例以隔离的 NestOS HTTP 宿主、临时 mTLS 证书和模拟模型验证电脑端与 Channel 共用 Session。扫码和 PIN 状态转换、轮询游标、去重、鉴权及通知在协议测试中验证。真实手机扫码和消息收发需要用户自己的微信账号。
 
-## 以系统服务部署
+## 独立进程的系统服务
 
 在 NestOS 工作区构建单文件发布包。发布构建从提交读取有本地修改的 NestOS TypeScript 输入，并在 `dist/build.json` 记录 NestOS 和 Channel 提交。发布包运行时只依赖 Node.js 和配置。
 

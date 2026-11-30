@@ -71,12 +71,25 @@ export class ChannelStore {
             .run(key, this.encrypt(key, value));
     }
 
-    pair(credentials: unknown, target: string, binding: Binding) {
+    pair(credentials: unknown, target: string, binding: Binding, preferences?: unknown) {
         this.transaction(() => {
             this.put('wechat', credentials);
             this.put('target', target);
             this.binding = binding;
             this.put('context', null);
+            if (preferences) this.put('preferences', preferences);
+        });
+    }
+
+    updatePreferences(binding: Binding, preferences: unknown) {
+        this.transaction(() => {this.binding = binding; this.put('preferences', preferences);});
+    }
+
+    unlink() {
+        this.transaction(() => {
+            this.db.prepare("DELETE FROM kv WHERE key IN ('wechat','target','binding','context','confirmation','cursor','preferences')").run();
+            this.db.prepare("UPDATE turns SET state = 'completed' WHERE state != 'completed'").run();
+            this.db.prepare("UPDATE notifications SET state = 'rejected' WHERE state = 'queued'").run();
         });
     }
 

@@ -14,7 +14,7 @@ export interface TaskView extends NamedResource {
     controls: Array<{label: string; control: TaskControl}>;
 }
 export interface ChannelApplication {
-    sessionLink?(sessionId: string): string;
+    sessionLink?(sessionId: string): string | undefined;
     projects(): Promise<NamedResource[]>;
     agents(projectId: string): Promise<NamedResource[]>;
     sessions(projectId: string): Promise<NamedResource[]>;

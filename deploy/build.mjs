@@ -6,7 +6,7 @@ import {build} from 'esbuild';
 
 const channel = fileURLToPath(new URL('..', import.meta.url));
 const host = resolve(channel, '..');
-const outfile = resolve(channel, 'dist/wechat.mjs');
+const outdir = resolve(channel, 'dist');
 const committed = process.argv.includes('--committed');
 const hostRevision = git(host, 'rev-parse', 'HEAD').trim();
 const channelRevision = git(channel, 'rev-parse', 'HEAD').trim();
@@ -15,15 +15,16 @@ if (committed && git(channel, 'status', '--porcelain', '--untracked-files=normal
     throw new Error('Committed builds require a clean Channel checkout.');
 
 const result = await build({
-    absWorkingDir: host, entryPoints: [resolve(channel, 'wechat.ts')], outfile, bundle: true,
+    absWorkingDir: host, entryPoints: {wechat: resolve(channel, 'wechat.ts'), host: resolve(channel, 'plugins/nestos/host.ts')}, outdir,
+    outExtension: {'.js': '.mjs'}, bundle: true,
     platform: 'node', target: 'node24', format: 'esm', metafile: true, write: false,
     banner: {js: 'import {createRequire as bundleRequire} from "node:module"; const require = bundleRequire(import.meta.url);'},
     plugins: committed ? [trackedHostSources()] : []
 });
 if (committed) verifyInputs(Object.keys(result.metafile.inputs));
-await mkdir(dirname(outfile), {recursive: true});
+await mkdir(outdir, {recursive: true});
 for (const file of result.outputFiles) await writeFile(file.path, file.contents);
-await writeFile(resolve(dirname(outfile), 'build.json'), JSON.stringify({channelRevision, hostRevision, committed}) + '\n');
+await writeFile(resolve(outdir, 'build.json'), JSON.stringify({channelRevision, hostRevision, committed}) + '\n');
 
 function git(cwd, ...args) {return execFileSync('git', args, {cwd, encoding: 'utf8'});}
 function changedFiles(cwd) {

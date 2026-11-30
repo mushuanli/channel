@@ -8,10 +8,10 @@ type Kernel = ApplicationClient['services']['kernel']['kernel'];
 type Task = Awaited<ReturnType<Kernel['task']>>;
 
 export class NestOSApplication implements ChannelApplication {
-    constructor(private readonly client: ApplicationClient, private readonly endpoint: string) {}
+    constructor(private readonly client: ApplicationClient, private readonly endpoint?: string) {}
 
     sessionLink(sessionId: string) {
-        return this.endpoint + '/#/workbench/' + encodeURIComponent(sessionId);
+        return this.endpoint ? this.endpoint + '/#/workbench/' + encodeURIComponent(sessionId) : undefined;
     }
 
     async projects() {

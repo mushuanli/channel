@@ -9,7 +9,7 @@ export class WeChatAdapter implements ChannelAdapter {
     readonly capabilities = {directMessage: true, groupMessage: false, text: true, push: 'context'} as const;
     private status: ChannelHealth = {status: 'stopped'};
 
-    constructor(private readonly api: WeChatClient, private readonly credentials: Credentials, private readonly ingress: ChannelIngress) {}
+    constructor(private readonly api: WeChatClient, private readonly credentials: Credentials, private readonly ingress: ChannelIngress, private readonly authorize?: () => Promise<void>) {}
     health(): ChannelHealth {return {...this.status};}
 
     async run(signal: AbortSignal): Promise<void> {
@@ -57,6 +57,8 @@ export class WeChatAdapter implements ChannelAdapter {
     }
 
     async send(address: Address, text: string, context: string, id: string, signal: AbortSignal) {
+        await this.authorize?.();
+        signal.throwIfAborted();
         const {accountId, senderId} = this.credentials;
         if (address.accountId !== accountId || address.conversationId !== senderId || address.senderId !== senderId || !context)
             throw new ChannelError('WECHAT_DELIVERY_SCOPE', '无法向未绑定的微信会话发送消息。');
